@@ -1,0 +1,20 @@
+# Python
+venv/
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+
+# Secrets (NEVER commit)
+.env
+*.env
+
+# Node (frontend, later)
+node_modules/
+dist/
+build/
+
+# Database / OS / Editor
+*.db
+*.sqlite3
+.DS_Store
+.vscode/
