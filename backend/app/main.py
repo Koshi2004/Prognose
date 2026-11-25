@@ -3,9 +3,13 @@ from pathlib import Path  # Handle file path safely
 
 import joblib  # Load the trained model
 import pandas as pd 
-from fastapi import FastAPI 
+from fastapi import FastAPI, Depends 
+from sqlalchemy import select 
+from sqlalchemy.orm import Session 
 
-from app.schemas import PredictRequest, PredictResponse  # Use the rules already created 
+from app import models
+from app.database import Base, engine, get_db  
+from app.schemas import PredictRequest, PredictResponse, PredictionRecord   # Use the rules already created 
 
 # __file__ returns the current file
 # .parent returns the folder "app"
@@ -18,6 +22,7 @@ ml = {}
 # lifespan : used to tell what will happen when the app start and stop
 @asynccontextmanager 
 async def lifespan(app: FastAPI):
+    Base.metadata.create_all(bind = engine)  # Base.metadata: data of all tables , create_all: if there is no table create table , bind = engine : create in this db(prognose.db)
     ml["model"] = joblib.load(MODEL_PATH) # load once at startup 
     yield # app will run. before this line app will startup and after this shutdown
     ml.clear() # after app closed clean up that
@@ -43,8 +48,30 @@ def health():
 
 # check whether the server is running or not
 @app.post("/predict", response_model = PredictResponse)
-def predict(data: PredictRequest):
+def predict(data: PredictRequest, db: Session = Depends(get_db)):  # db: Session = Depends(get_db): tell db to run get_db and save the sessions in db
     row = pd.DataFrame([data.model_dump()])[FEATURES]
     pred = float(ml["model"].predict(row)[0])
     pred = min(max(pred, 0), 20)
-    return PredictResponse(predicted_g3 = round(pred, 1), risk_level = get_risk_level(pred))
+    risk = get_risk_level(pred) 
+
+    record = models.Prediction(
+        studytime = data.studytime,
+        failures = data.failures,
+        absences = data.absences,
+        g1 = data.G1,
+        g2 = data.G2,
+        predicted_g3 = round(pred, 1),
+        risk_level = risk,
+    )
+    db.add(record)  # ready to save row
+    db.commit()  # save db 
+
+    return PredictResponse(predicted_g3 = round(pred, 1), risk_level = risk)
+
+@app.get("/predictions", response_model = list[PredictionRecord])
+def list_predictions(limit: int = 20, db: Session = Depends(get_db)):
+    # select(models.Prediction) = SELECT * FROM predictions
+    # .order_by(models.Prediction.id.desc()) = ORDER BY id DESC
+    # .limit(limit) = LIMIT 20
+    stmt = select(models.Prediction).order_by(models.Prediction.id.desc()).limit(limit)
+    return db.scalars(stmt).all()  # run this query in db, all(): give all rows as a list 

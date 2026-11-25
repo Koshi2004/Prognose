@@ -1,4 +1,6 @@
-from pydantic import BaseModel, Field  # used to validate data
+from datetime import datetime
+
+from pydantic import BaseModel, Field, ConfigDict  # used to validate data
 
 # define how the student data should be 
 class PredictRequest(BaseModel):
@@ -11,3 +13,16 @@ class PredictRequest(BaseModel):
 class PredictResponse(BaseModel):
     predicted_g3: float
     risk_level: str
+
+class PredictionRecord(BaseModel):
+    model_config = ConfigDict(from_attributes = True)  # db read the objects and change it as JSON 
+
+    id: int
+    studytime: int
+    failures: int
+    absences: int
+    g1: int
+    g2: int
+    predicted_g3: float
+    risk_level: str
+    created_at: datetime
