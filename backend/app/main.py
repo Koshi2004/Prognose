@@ -1,3 +1,5 @@
+from fastapi.middleware.cors import CORSMiddleware
+
 from contextlib import asynccontextmanager
 from pathlib import Path  # Handle file path safely
 
@@ -29,6 +31,12 @@ async def lifespan(app: FastAPI):
 
 # create app
 app = FastAPI(title = "Prognose API", version = "0.1.0", lifespan = lifespan)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins = ["http://localhost:5173", "http://127.0.0.1:5173"],
+    allow_methods=["*"],  # all get,post are allowed 
+    allow_headers=["*"], # all headers are allowed 
+)
 
 # risk function
 def get_risk_level(g3: float) -> str:
