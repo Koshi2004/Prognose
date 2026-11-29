@@ -1,3 +1,5 @@
+import AdviceCard from './AdviceCard'
+
 const RISK_STYLES = {
   Safe: {
     icon: '🟢',
@@ -43,6 +45,10 @@ function ResultCard({ result }) {
       <p className="mt-1 text-xs text-slate-400">Line in the middle = pass mark (10)</p>
 
       <p className="mt-4 text-slate-600">{style.message}</p>
+
+      <p className="mt-4 text-slate-600">{style.message}</p>
+
+      <AdviceCard key={result.id} predictionId={result.id} />
 
       <p className="mt-4 text-xs text-slate-400">
         This is an estimate based on past patterns, not a final verdict.

@@ -7,3 +7,22 @@ export async function fetchHistory(limit = 10) {
   }
   return res.json()
 }
+
+export async function fetchAdvice(predictionId) {
+  const res = await fetch(`${API_URL}/advice/${predictionId}`, { method: 'POST' })
+
+  if (!res.ok) {
+    let message = `Request failed (${res.status})`
+    try {
+      const body = await res.json()
+      if (typeof body.detail === 'string') {
+        message = body.detail
+      }
+    } catch {
+      // response was not JSON, keep the default message
+    }
+    throw new Error(message)
+  }
+
+  return res.json()
+}
