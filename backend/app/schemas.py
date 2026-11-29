@@ -11,8 +11,14 @@ class PredictRequest(BaseModel):
     G2: int = Field(..., ge=0, le=20, description="Second period grade")
 
 class PredictResponse(BaseModel):
+    id: int 
     predicted_g3: float
     risk_level: str
+
+class AdviceResponse(BaseModel):
+    prediction_id: int
+    advice: str
+    cached: bool 
 
 class PredictionRecord(BaseModel):
     model_config = ConfigDict(from_attributes = True)  # db read the objects and change it as JSON 

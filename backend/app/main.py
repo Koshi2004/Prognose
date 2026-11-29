@@ -1,3 +1,5 @@
+import logging 
+
 from fastapi.middleware.cors import CORSMiddleware
 
 from contextlib import asynccontextmanager
@@ -5,13 +7,22 @@ from pathlib import Path  # Handle file path safely
 
 import joblib  # Load the trained model
 import pandas as pd 
-from fastapi import FastAPI, Depends 
+from fastapi import FastAPI, Depends, HTTPException 
 from sqlalchemy import select 
 from sqlalchemy.orm import Session 
 
 from app import models
 from app.database import Base, engine, get_db  
-from app.schemas import PredictRequest, PredictResponse, PredictionRecord   # Use the rules already created 
+from app.schemas import (   # Use the rules already created 
+    PredictRequest,
+    PredictResponse, 
+    PredictionRecord,
+    AdviceResponse,
+)    
+
+from app.services.llm_service import generate_advice
+
+logger = logging.getLogger(__name__)
 
 # __file__ returns the current file
 # .parent returns the folder "app"
@@ -73,8 +84,9 @@ def predict(data: PredictRequest, db: Session = Depends(get_db)):  # db: Session
     )
     db.add(record)  # ready to save row
     db.commit()  # save db 
+    db.refresh(record) 
 
-    return PredictResponse(predicted_g3 = round(pred, 1), risk_level = risk)
+    return PredictResponse(id = record.id, predicted_g3 = round(pred, 1), risk_level = risk)
 
 @app.get("/predictions", response_model = list[PredictionRecord])
 def list_predictions(limit: int = 20, db: Session = Depends(get_db)):
@@ -83,3 +95,39 @@ def list_predictions(limit: int = 20, db: Session = Depends(get_db)):
     # .limit(limit) = LIMIT 20
     stmt = select(models.Prediction).order_by(models.Prediction.id.desc()).limit(limit)
     return db.scalars(stmt).all()  # run this query in db, all(): give all rows as a list 
+
+@app.post("/advice/{prediction_id}", response_model=AdviceResponse)
+def get_advice(prediction_id: int, db: Session = Depends(get_db)):
+    prediction = db.get(models.Prediction, prediction_id)
+    if prediction is None:
+        raise HTTPException(status_code=404, detail="Prediction not found")
+
+    existing = db.scalars(
+        select(models.Advice).where(models.Advice.prediction_id == prediction_id)
+    ).first()
+    if existing:
+        return AdviceResponse(prediction_id=prediction_id, advice=existing.text, cached=True)
+
+    try:
+        text = generate_advice(
+            g1=prediction.g1,
+            g2=prediction.g2,
+            studytime=prediction.studytime,
+            failures=prediction.failures,
+            absences=prediction.absences,
+            predicted_g3=prediction.predicted_g3,
+            risk_level=prediction.risk_level,
+        )
+    except Exception:
+        logger.exception("Gemini call failed")
+        raise HTTPException(
+            status_code=503,
+            detail="AI advice is unavailable right now. Please try again later.",
+        )
+
+    if not text:
+        raise HTTPException(status_code=503, detail="AI returned an empty answer. Please try again.")
+
+    db.add(models.Advice(prediction_id=prediction_id, text=text))
+    db.commit()
+    return AdviceResponse(prediction_id=prediction_id, advice=text, cached=False)

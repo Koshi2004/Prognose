@@ -22,7 +22,7 @@ class Prediction(Base):
 class Advice(Base):
     __tablename__ = "advice"
     id: Mapped[int] = mapped_column(primary_key = True, index = True)
-    Prediction_id: Mapped[int] = mapped_column(
+    prediction_id: Mapped[int] = mapped_column(
         ForeignKey ("predictions.id"), unique = True, index = True
     )
     text: Mapped[str] = mapped_column(Text) 
