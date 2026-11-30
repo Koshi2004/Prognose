@@ -12,6 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session 
 
 from app import models
+from app.routers import auth 
 from app.database import Base, engine, get_db  
 from app.schemas import (   # Use the rules already created 
     PredictRequest,
@@ -48,6 +49,7 @@ app.add_middleware(
     allow_methods=["*"],  # all get,post are allowed 
     allow_headers=["*"], # all headers are allowed 
 )
+app.include_router(auth.router)
 
 # risk function
 def get_risk_level(g3: float) -> str:
