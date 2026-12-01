@@ -12,6 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session 
 
 from app import models
+from app.deps import get_current_user 
 from app.routers import auth 
 from app.database import Base, engine, get_db  
 from app.schemas import (   # Use the rules already created 
@@ -69,13 +70,18 @@ def health():
 
 # check whether the server is running or not
 @app.post("/predict", response_model = PredictResponse)
-def predict(data: PredictRequest, db: Session = Depends(get_db)):  # db: Session = Depends(get_db): tell db to run get_db and save the sessions in db
+def predict(  # db: Session = Depends(get_db): tell db to run get_db and save the sessions in db
+    data: PredictRequest, 
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
+    ):  
     row = pd.DataFrame([data.model_dump()])[FEATURES]
     pred = float(ml["model"].predict(row)[0])
     pred = min(max(pred, 0), 20)
     risk = get_risk_level(pred) 
 
     record = models.Prediction(
+        user_id = current_user.id,
         studytime = data.studytime,
         failures = data.failures,
         absences = data.absences,
@@ -91,17 +97,30 @@ def predict(data: PredictRequest, db: Session = Depends(get_db)):  # db: Session
     return PredictResponse(id = record.id, predicted_g3 = round(pred, 1), risk_level = risk)
 
 @app.get("/predictions", response_model = list[PredictionRecord])
-def list_predictions(limit: int = 20, db: Session = Depends(get_db)):
+def list_predictions(
+    limit: int = 20, 
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
+    ):
     # select(models.Prediction) = SELECT * FROM predictions
     # .order_by(models.Prediction.id.desc()) = ORDER BY id DESC
     # .limit(limit) = LIMIT 20
-    stmt = select(models.Prediction).order_by(models.Prediction.id.desc()).limit(limit)
+    stmt = (
+        select(models.Prediction)
+        .where(models.Prediction.user_id == current_user.id)
+        .order_by(models.Prediction.id.desc())
+        .limit(limit)
+    )
     return db.scalars(stmt).all()  # run this query in db, all(): give all rows as a list 
 
 @app.post("/advice/{prediction_id}", response_model=AdviceResponse)
-def get_advice(prediction_id: int, db: Session = Depends(get_db)):
+def get_advice(
+    prediction_id: int, 
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
+    ):
     prediction = db.get(models.Prediction, prediction_id)
-    if prediction is None:
+    if prediction is None or prediction.user_id != current_user.id:
         raise HTTPException(status_code=404, detail="Prediction not found")
 
     existing = db.scalars(

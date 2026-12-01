@@ -8,6 +8,7 @@ from app.database import Base  # inherit the base class in database.py
 class Prediction(Base):
     __tablename__ = "predictions"
     id : Mapped[int] = mapped_column(primary_key = True, index = True)  # id: col name, Mapped[int]: type 
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index = True)
     studytime: Mapped[int]
     failures: Mapped[int]
     absences: Mapped[int]
